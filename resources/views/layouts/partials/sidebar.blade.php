@@ -89,6 +89,13 @@
             </a>
         </li>
 
+        <li class="menu-item">
+            <a href="{{ route('chat.index') }}" class="menu-link {{ request()->routeIs('chat.*') ? 'active' : '' }}">
+                <i class="fa-brands fa-whatsapp" style="color: #00a884; font-size: 1.05rem;"></i>
+                <span>Team Chat</span>
+            </a>
+        </li>
+
         @if(auth()->user()->hasRole('bda-team-lead') || auth()->user()->hasRole('bda') || auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('admin') || auth()->user()->department === 'BDA')
         <li class="menu-item">
             <a href="{{ route('bda.work.index') }}" class="menu-link {{ request()->routeIs('bda.work.*') ? 'active' : '' }}">
@@ -220,6 +227,12 @@
         @endif
 
         @if(auth()->user()->hasRole('super-admin'))
+            <li class="menu-item">
+                <a href="{{ route('admin.chat.index') }}" class="menu-link {{ request()->routeIs('admin.chat.*') ? 'active' : '' }}">
+                    <i class="fa-solid fa-comments"></i>
+                    <span>Chat Management</span>
+                </a>
+            </li>
             <li class="menu-item">
                 <a href="{{ route('admin.dashboard') }}" class="menu-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                     <i class="fa-solid fa-chart-pie"></i>

@@ -60,4 +60,16 @@ class User extends Authenticatable
     {
         return $this->hasMany(BdaWork::class, 'uploaded_by');
     }
+
+    public function chatStatus()
+    {
+        return $this->hasOne(ChatUserStatus::class, 'user_id');
+    }
+
+    public function chatConversations()
+    {
+        return $this->belongsToMany(ChatConversation::class, 'chat_participants', 'user_id', 'conversation_id')
+            ->withPivot(['role', 'joined_at', 'left_at', 'last_read_message_id', 'cleared_at'])
+            ->withTimestamps();
+    }
 }

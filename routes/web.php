@@ -24,6 +24,10 @@ use App\Http\Controllers\Employee\NotificationController;
 use App\Http\Controllers\BdaWorkController;
 use App\Http\Controllers\BdaWorkExcelController;
 use App\Http\Controllers\TaWorkController;
+use App\Http\Controllers\Chat\ChatController;
+use App\Http\Controllers\Chat\GroupController;
+use App\Http\Controllers\Chat\AttachmentController;
+use App\Http\Controllers\Admin\AdminChatController;
 
 /*
 |--------------------------------------------------------------------------
@@ -345,6 +349,62 @@ Route::middleware(['auth', 'desktop.only'])->group(function () {
             Route::put('/announcements/{announcement}', [AdminAnnouncementController::class, 'update'])->name('announcements.update');
             Route::delete('/announcements/{announcement}', [AdminAnnouncementController::class, 'destroy'])->name('announcements.destroy');
         });
+
+        // Admin Chat Management (No private conversation access)
+        Route::middleware('role:super-admin,admin')->prefix('chat')->name('chat.')->group(function () {
+            Route::get('/', [AdminChatController::class, 'index'])->name('index');
+            Route::post('/users/{user}/restrict', [AdminChatController::class, 'toggleRestrictUser'])->name('users.restrict');
+            Route::post('/reports/{report}', [AdminChatController::class, 'updateReport'])->name('reports.update');
+            Route::post('/settings', [AdminChatController::class, 'updateSettings'])->name('settings.update');
+        });
+    });
+
+    // ==========================================
+    // WHATSAPP-LIKE REAL-TIME CHAT ROUTES
+    // ==========================================
+    Route::prefix('chat')->name('chat.')->middleware('throttle:120,1')->group(function () {
+        Route::get('/', [ChatController::class, 'index'])->name('index');
+        Route::get('/conversations', [ChatController::class, 'conversations'])->name('conversations');
+        Route::get('/users/search', [ChatController::class, 'searchUsers'])->name('users.search');
+        Route::post('/private/start', [ChatController::class, 'startPrivate'])->name('private.start');
+        Route::get('/heartbeat', [ChatController::class, 'heartbeat'])->name('heartbeat');
+
+        // Conversation Messages & Actions
+        Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->name('messages.index');
+        Route::post('/conversations/{conversation}/messages', [ChatController::class, 'sendMessage'])->name('messages.store');
+        Route::post('/conversations/{conversation}/read', [ChatController::class, 'markRead'])->name('conversations.read');
+        Route::post('/conversations/{conversation}/typing', [ChatController::class, 'typing'])->name('conversations.typing');
+        Route::post('/conversations/{conversation}/pin', [ChatController::class, 'togglePin'])->name('conversations.pin');
+        Route::post('/conversations/{conversation}/archive', [ChatController::class, 'toggleArchive'])->name('conversations.archive');
+        Route::post('/conversations/{conversation}/mute', [ChatController::class, 'toggleMute'])->name('conversations.mute');
+        Route::post('/conversations/{conversation}/clear', [ChatController::class, 'clearChat'])->name('conversations.clear');
+        Route::delete('/conversations/{conversation}', [ChatController::class, 'deleteConversation'])->name('conversations.destroy');
+        Route::get('/conversations/{conversation}/gallery', [ChatController::class, 'mediaGallery'])->name('conversations.gallery');
+
+        // Individual Message Actions
+        Route::put('/messages/{message}', [ChatController::class, 'editMessage'])->name('messages.update');
+        Route::delete('/messages/{message}', [ChatController::class, 'deleteMessage'])->name('messages.destroy');
+        Route::post('/messages/{message}/forward', [ChatController::class, 'forwardMessage'])->name('messages.forward');
+        Route::post('/messages/{message}/react', [ChatController::class, 'reactMessage'])->name('messages.react');
+
+        // Block & Report
+        Route::post('/users/block', [ChatController::class, 'blockUser'])->name('users.block');
+        Route::post('/users/unblock', [ChatController::class, 'unblockUser'])->name('users.unblock');
+        Route::post('/report', [ChatController::class, 'reportContent'])->name('report');
+
+        // Group Management
+        Route::post('/groups', [GroupController::class, 'store'])->name('groups.store');
+        Route::get('/groups/{conversation}', [GroupController::class, 'show'])->name('groups.show');
+        Route::put('/groups/{conversation}', [GroupController::class, 'update'])->name('groups.update');
+        Route::post('/groups/{conversation}/members', [GroupController::class, 'addMembers'])->name('groups.members.add');
+        Route::delete('/groups/{conversation}/members/{member}', [GroupController::class, 'removeMember'])->name('groups.members.remove');
+        Route::post('/groups/{conversation}/members/{member}/role', [GroupController::class, 'toggleMemberRole'])->name('groups.members.role');
+        Route::post('/groups/{conversation}/leave', [GroupController::class, 'leave'])->name('groups.leave');
+
+        // Secure Attachments
+        Route::get('/attachments/{attachment}/preview', [AttachmentController::class, 'preview'])->name('attachments.preview');
+        Route::get('/attachments/{attachment}/thumbnail', [AttachmentController::class, 'thumbnail'])->name('attachments.thumbnail');
+        Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download'])->name('attachments.download');
     });
 
     // ==========================================
