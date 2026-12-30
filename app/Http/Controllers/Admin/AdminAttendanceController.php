@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\AttendanceBreak;
+use App\Models\AttendanceSetting;
 use App\Models\Employee;
 use App\Services\ActivityLogger;
+use App\Services\AttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,6 +20,9 @@ class AdminAttendanceController extends Controller
      */
     public function index(Request $request)
     {
+        AttendanceService::autoCloseExpiredOfficeSessions();
+        $officeSettings = AttendanceSetting::current();
+
         $activeTab = $request->get('tab', 'present'); // 'present', 'absent', 'all'
         $date = $request->get('date', Carbon::today()->toDateString());
         $startDate = $request->get('start_date', Carbon::today()->startOfMonth()->toDateString());
@@ -195,8 +200,45 @@ class AdminAttendanceController extends Controller
             'rangeLate',
             'rangeLeave',
             'rangeAbsent',
-            'dayAttendances'
+            'dayAttendances',
+            'officeSettings'
         ));
+    }
+
+    /**
+     * Super Admin: Update office hours and session auto-expiry policy.
+     */
+    public function updateOfficeSettings(Request $request)
+    {
+        if (!auth()->user()->hasRole('super-admin')) {
+            abort(403, 'Only Super Admin can configure office hours.');
+        }
+
+        $validated = $request->validate([
+            'office_start_time' => 'required|date_format:H:i',
+            'office_end_time' => 'required|date_format:H:i|after:office_start_time',
+        ]);
+
+        $setting = AttendanceSetting::current();
+        $setting->update([
+            'office_start_time' => $validated['office_start_time'],
+            'office_end_time' => $validated['office_end_time'],
+            'auto_expire_on_tab_switch' => $request->boolean('auto_expire_on_tab_switch'),
+            'auto_end_at_office_close' => $request->boolean('auto_end_at_office_close'),
+            'updated_by' => auth()->id(),
+        ]);
+
+        // Immediately enforce if new office_end_time has already passed today
+        AttendanceService::autoCloseExpiredOfficeSessions();
+
+        ActivityLogger::log(
+            'Office Hours Updated',
+            "Super Admin updated office hours to {$validated['office_start_time']} - {$validated['office_end_time']}",
+            AttendanceSetting::class,
+            $setting->id
+        );
+
+        return back()->with('success', 'Office hours and session auto-expiry settings updated.');
     }
 
     /**

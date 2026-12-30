@@ -169,6 +169,43 @@
     </div>
 </div>
 
+@if(auth()->user()->hasRole('super-admin') && isset($officeSettings))
+<div class="card" style="padding: 18px 22px; margin-bottom: 22px; border-left: 4px solid #00a884;">
+    <form action="{{ route('admin.attendance.office_settings') }}" method="POST" style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+        @csrf
+        <div>
+            <div style="font-weight: 800; font-size: 0.96rem; color: #0f172a; margin-bottom: 4px;">
+                <i class="fa-solid fa-business-time" style="color:#00a884;"></i> Super Admin Office Hours & Auto-Expiry Policy
+            </div>
+            <div style="font-size: 0.8rem; color: #64748b;">
+                Configure official shift hours. Active sessions auto-end after office close time or when users switch tabs / leave the portal.
+            </div>
+        </div>
+        <div style="display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap;">
+            <div>
+                <label class="form-label" style="font-size:0.78rem; margin-bottom:4px;">Office Start Time</label>
+                <input type="time" name="office_start_time" class="form-control" style="padding:7px 10px; font-size:0.86rem;" value="{{ $officeSettings->office_start_time }}" required>
+            </div>
+            <div>
+                <label class="form-label" style="font-size:0.78rem; margin-bottom:4px;">Office End Time</label>
+                <input type="time" name="office_end_time" class="form-control" style="padding:7px 10px; font-size:0.86rem;" value="{{ $officeSettings->office_end_time }}" required>
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:600; color:#334155; cursor:pointer; padding-bottom:8px;">
+                <input type="checkbox" name="auto_expire_on_tab_switch" value="1" {{ $officeSettings->auto_expire_on_tab_switch ? 'checked' : '' }} style="accent-color:#00a884; width:16px; height:16px;">
+                Auto-end on tab/site exit
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:600; color:#334155; cursor:pointer; padding-bottom:8px;">
+                <input type="checkbox" name="auto_end_at_office_close" value="1" {{ $officeSettings->auto_end_at_office_close ? 'checked' : '' }} style="accent-color:#00a884; width:16px; height:16px;">
+                Auto-end all after office time
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm" style="padding: 9px 16px;">
+                <i class="fa-solid fa-floppy-disk"></i> Save Policy
+            </button>
+        </div>
+    </form>
+</div>
+@endif
+
 <!-- Attendance Navigation Tabs Bar -->
 <div class="attendance-tabs-bar">
     <a href="{{ route('admin.attendance.index', ['tab' => 'present', 'date' => $date]) }}" class="attendance-tab-btn {{ $activeTab === 'present' ? 'active' : '' }}">

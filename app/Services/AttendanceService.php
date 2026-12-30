@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\AttendanceBreak;
+use App\Models\AttendanceSetting;
 use App\Models\AppNotification;
 use App\Models\User;
 use Carbon\Carbon;
@@ -14,10 +15,26 @@ use Illuminate\Support\Facades\Request;
 class AttendanceService
 {
     /**
-     * Default configured start time (09:30 AM).
+     * Default allowed break minutes.
      */
-    protected const START_TIME = '09:30:00';
     protected const ALLOWED_BREAK_MINUTES = 30;
+
+    /**
+     * Check if office hours have ended for today according to Super Admin settings.
+     */
+    public static function isOfficeClosedNow(?AttendanceSetting $setting = null): bool
+    {
+        $setting = $setting ?? AttendanceSetting::current();
+        if (!$setting->auto_end_at_office_close) {
+            return false;
+        }
+
+        $now = Carbon::now('Asia/Kolkata');
+        $today = $now->toDateString();
+        $officeEnd = Carbon::parse($today . ' ' . $setting->office_end_time, 'Asia/Kolkata');
+
+        return $now->gte($officeEnd);
+    }
 
     /**
      * Record employee login and start work session.
@@ -26,6 +43,15 @@ class AttendanceService
     {
         $today = Carbon::today('Asia/Kolkata')->toDateString();
         $now = Carbon::now('Asia/Kolkata');
+        $setting = AttendanceSetting::current();
+
+        if (self::isOfficeClosedNow($setting)) {
+            $endFormatted = Carbon::parse($today . ' ' . $setting->office_end_time, 'Asia/Kolkata')->format('h:i A');
+            return [
+                'success' => false,
+                'message' => "Office hours have ended ({$endFormatted}). You cannot start a new work session today.",
+            ];
+        }
 
         $attendance = Attendance::where('employee_id', $employee->id)->whereDate('date', $today)->first();
         if (!$attendance) {
@@ -44,8 +70,8 @@ class AttendanceService
             }
         }
 
-        // Check if late (login after 09:30 AM)
-        $standardStart = Carbon::parse($today . ' ' . self::START_TIME, 'Asia/Kolkata');
+        // Check if late based on Super Admin configured office_start_time
+        $standardStart = Carbon::parse($today . ' ' . $setting->office_start_time, 'Asia/Kolkata');
         if ($now->gt($standardStart) && $attendance->late_minutes === 0) {
             $lateMins = (int) $now->diffInMinutes($standardStart);
             $attendance->update([
@@ -72,7 +98,7 @@ class AttendanceService
             'user_agent' => Request::userAgent(),
         ]);
 
-        return ['attendance' => $attendance, 'session' => $session];
+        return ['success' => true, 'attendance' => $attendance, 'session' => $session];
     }
 
     /**
@@ -171,9 +197,9 @@ class AttendanceService
     }
 
     /**
-     * Record employee logout.
+     * Record employee logout or auto-close.
      */
-    public static function recordLogout(Employee $employee)
+    public static function recordLogout(Employee $employee, string $sessionStatus = 'Logged Out')
     {
         $now = Carbon::now('Asia/Kolkata');
         $today = Carbon::today('Asia/Kolkata')->toDateString();
@@ -192,7 +218,7 @@ class AttendanceService
             $activeSession->update([
                 'logout_at' => $now,
                 'duration_minutes' => $sessDuration,
-                'status' => 'Logged Out',
+                'status' => $sessionStatus,
             ]);
         }
 
@@ -212,5 +238,50 @@ class AttendanceService
         }
 
         return $attendance;
+    }
+
+    /**
+     * Auto-close all active sessions if office hours have ended (or stale sessions from previous days).
+     */
+    public static function autoCloseExpiredOfficeSessions(): int
+    {
+        $setting = AttendanceSetting::current();
+        $now = Carbon::now('Asia/Kolkata');
+        $today = $now->toDateString();
+        $officeClosed = self::isOfficeClosedNow($setting);
+
+        $query = AttendanceSession::where('status', 'Active')->with('employee.user');
+        if (!$officeClosed) {
+            // Only close stale sessions from previous days if office is still open today
+            $query->where('login_at', '<', Carbon::today('Asia/Kolkata')->startOfDay());
+        }
+
+        $activeSessions = $query->get();
+        $closedCount = 0;
+
+        foreach ($activeSessions as $session) {
+            $employee = $session->employee;
+            if (!$employee) {
+                $session->update(['logout_at' => $now, 'status' => 'Auto Closed']);
+                continue;
+            }
+
+            self::recordLogout($employee, 'Auto Closed');
+            $closedCount++;
+
+            if ($employee->user) {
+                $endFormatted = Carbon::parse($today . ' ' . $setting->office_end_time, 'Asia/Kolkata')->format('h:i A');
+                AppNotification::create([
+                    'user_id' => $employee->user->id,
+                    'type' => 'attendance_auto_closed',
+                    'title' => 'Work Session Auto-Ended',
+                    'message' => $officeClosed
+                        ? "Your attendance session was automatically ended because office hours ({$endFormatted}) have concluded."
+                        : 'Your previous day attendance session was automatically closed.',
+                ]);
+            }
+        }
+
+        return $closedCount;
     }
 }

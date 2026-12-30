@@ -318,6 +318,9 @@ Route::middleware(['auth', 'desktop.only'])->group(function () {
             Route::post('/attendance/adjust-or-create', [AdminAttendanceController::class, 'adjustOrCreate'])->name('attendance.adjust_or_create');
         });
 
+        // Super Admin Office Hours & Session Policy
+        Route::middleware('role:super-admin')->post('/attendance/office-settings', [AdminAttendanceController::class, 'updateOfficeSettings'])->name('attendance.office_settings');
+
         // Leave Management (Admin)
         Route::middleware('permission:hr.view')->group(function () {
             Route::get('/leave', [AdminLeaveController::class, 'index'])->name('leave.index');
@@ -416,6 +419,8 @@ Route::middleware(['auth', 'desktop.only'])->group(function () {
         // Clock In / Clock Out & Break Work Session Actions
         Route::post('/clock-in', [EmployeeDashboardController::class, 'clockIn'])->name('clock_in');
         Route::post('/clock-out', [EmployeeDashboardController::class, 'clockOut'])->name('clock_out');
+        Route::post('/attendance/auto-expire', [EmployeeDashboardController::class, 'autoExpireSession'])->name('attendance.auto_expire');
+        Route::get('/attendance/session-status', [EmployeeDashboardController::class, 'sessionStatus'])->name('attendance.session_status');
         Route::post('/break/start', [EmployeeDashboardController::class, 'startBreak'])->name('break.start');
         Route::post('/break/end', [EmployeeDashboardController::class, 'endBreak'])->name('break.end');
 

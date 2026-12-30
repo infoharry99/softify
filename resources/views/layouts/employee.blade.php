@@ -653,6 +653,7 @@
 
     @yield('scripts')
 
+    @include('partials.attendance_auto_expire')
     @include('partials.desktop_only_shield')
 </body>
 </html>

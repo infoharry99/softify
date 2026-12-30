@@ -10,6 +10,7 @@ use App\Models\AttendanceBreak;
 use App\Models\LeaveBalance;
 use App\Models\Announcement;
 use App\Models\AppNotification;
+use App\Models\AttendanceSetting;
 use App\Services\AttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -21,6 +22,9 @@ class EmployeeDashboardController extends Controller
      */
     public function index()
     {
+        AttendanceService::autoCloseExpiredOfficeSessions();
+        $officeSettings = AttendanceSetting::current();
+
         $user = auth()->user();
         $employee = Employee::where('user_id', $user->id)->first();
 
@@ -61,7 +65,8 @@ class EmployeeDashboardController extends Controller
             'leaveBalances',
             'announcements',
             'notifications',
-            'unreadCount'
+            'unreadCount',
+            'officeSettings'
         ));
     }
 
@@ -73,9 +78,65 @@ class EmployeeDashboardController extends Controller
         $user = auth()->user();
         $employee = Employee::where('user_id', $user->id)->firstOrFail();
 
-        AttendanceService::recordLogin($employee);
+        $result = AttendanceService::recordLogin($employee);
+        if (isset($result['success']) && $result['success'] === false) {
+            return back()->with('error', $result['message']);
+        }
 
         return back()->with('success', 'You have clocked in. Status updated to Working.');
+    }
+
+    /**
+     * Auto-expire active attendance session on tab switch or website exit.
+     */
+    public function autoExpireSession(Request $request)
+    {
+        $user = auth()->user();
+        $employee = Employee::where('user_id', $user->id)->first();
+        if (!$employee) {
+            return response()->json(['expired' => false]);
+        }
+
+        $settings = AttendanceSetting::current();
+        if (!$settings->auto_expire_on_tab_switch && !$request->boolean('force')) {
+            return response()->json(['expired' => false, 'reason' => 'disabled']);
+        }
+
+        $hasActive = AttendanceSession::where('employee_id', $employee->id)
+            ->where('status', 'Active')
+            ->exists();
+
+        if ($hasActive) {
+            AttendanceService::recordLogout($employee, 'Auto Closed');
+            return response()->json([
+                'expired' => true,
+                'message' => 'Your attendance session was automatically ended.',
+            ]);
+        }
+
+        return response()->json(['expired' => false]);
+    }
+
+    /**
+     * Poll current attendance session & office-hours status.
+     */
+    public function sessionStatus()
+    {
+        AttendanceService::autoCloseExpiredOfficeSessions();
+        $settings = AttendanceSetting::current();
+        $user = auth()->user();
+        $employee = Employee::where('user_id', $user->id)->first();
+
+        $hasActive = $employee
+            ? AttendanceSession::where('employee_id', $employee->id)->where('status', 'Active')->exists()
+            : false;
+
+        return response()->json([
+            'has_active_session' => $hasActive,
+            'office_closed' => AttendanceService::isOfficeClosedNow($settings),
+            'office_end_time' => $settings->office_end_time,
+            'auto_expire_on_tab_switch' => (bool) $settings->auto_expire_on_tab_switch,
+        ]);
     }
 
     /**
