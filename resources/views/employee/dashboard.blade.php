@@ -119,6 +119,64 @@
                         </form>
                     @endif
                 </div>
+
+                <!-- Today's Work Session Log (How many times ended & how long closed) -->
+                @if($sessionSummary['total_sessions'] > 0)
+                <div style="margin-top: 20px; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden;">
+                    <div style="background: #f8fafc; padding: 12px 16px; border-bottom: 1px solid var(--border-color); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div style="font-weight: 700; font-size: 0.9rem; color: #0f172a;">
+                            <i class="fa-solid fa-list-ol" style="color: #00a884;"></i> Today's Session Log ({{ $sessionSummary['total_sessions'] }} {{ Str::plural('session', $sessionSummary['total_sessions']) }})
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.78rem; font-weight: 700;">
+                            <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 3px 10px; border-radius: 999px;">
+                                Ended: {{ $sessionSummary['ended_count'] }} {{ Str::plural('time', $sessionSummary['ended_count']) }}
+                                @if($sessionSummary['auto_closed_count'] > 0)
+                                    ({{ $sessionSummary['auto_closed_count'] }} auto)
+                                @endif
+                            </span>
+                            <span style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a; padding: 3px 10px; border-radius: 999px;">
+                                Total Closed/Paused: {{ floor($sessionSummary['total_inactive_minutes'] / 60) }}h {{ $sessionSummary['total_inactive_minutes'] % 60 }}m
+                            </span>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table" style="margin: 0; font-size: 0.82rem;">
+                            <thead>
+                                <tr>
+                                    <th style="padding: 9px 14px;">#</th>
+                                    <th style="padding: 9px 14px;">Started</th>
+                                    <th style="padding: 9px 14px;">Ended</th>
+                                    <th style="padding: 9px 14px;">Worked</th>
+                                    <th style="padding: 9px 14px;">Closed Before Resume</th>
+                                    <th style="padding: 9px 14px;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($sessionSummary['items'] as $sItem)
+                                <tr>
+                                    <td style="padding: 9px 14px;"><strong>#{{ $sItem['number'] }}</strong></td>
+                                    <td style="padding: 9px 14px;">{{ $sItem['login_at'] }}</td>
+                                    <td style="padding: 9px 14px;">{{ $sItem['logout_at'] }}</td>
+                                    <td style="padding: 9px 14px;"><strong>{{ $sItem['duration_minutes'] }} mins</strong></td>
+                                    <td style="padding: 9px 14px; color: #b45309;">
+                                        @if($sItem['gap_before_minutes'] !== null)
+                                            {{ $sItem['gap_before_minutes'] }} mins closed
+                                        @else
+                                            <span style="color: #94a3b8;">—</span>
+                                        @endif
+                                    </td>
+                                    <td style="padding: 9px 14px;">
+                                        <span class="badge {{ $sItem['status'] === 'Active' ? 'badge-success' : ($sItem['status'] === 'Auto Closed' ? 'badge-warning' : 'badge-secondary') }}">
+                                            {{ $sItem['status'] }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                @endif
             </div>
         </div>
 

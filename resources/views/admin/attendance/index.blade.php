@@ -426,13 +426,26 @@
                         <td>{{ $att->first_login_at ? $att->first_login_at->format('h:i A') : '--:--' }}</td>
                         <td>{{ $att->last_logout_at ? $att->last_logout_at->format('h:i A') : '--:--' }}</td>
                         <td>{{ $att->total_break_minutes }} mins</td>
-                        <td><strong>{{ floor($att->effective_working_minutes / 60) }}h {{ $att->effective_working_minutes % 60 }}m</strong></td>
+                        @php $sSum = \App\Services\AttendanceService::summarizeSessions($att->sessions); @endphp
+                        <td>
+                            <strong>{{ floor($att->effective_working_minutes / 60) }}h {{ $att->effective_working_minutes % 60 }}m</strong>
+                            @if($sSum['total_sessions'] > 0)
+                                <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
+                                    {{ $sSum['ended_count'] }} ended · {{ $sSum['total_inactive_minutes'] }}m closed
+                                </div>
+                            @endif
+                        </td>
                         <td>
                             <span class="badge {{ $att->status === 'Present' ? 'badge-success' : ($att->status === 'Late' ? 'badge-warning' : 'badge-danger') }}">
                                 {{ $att->status }}
                             </span>
                         </td>
-                        <td style="text-align: right;">
+                        <td style="text-align: right; white-space: nowrap;">
+                            @if($sSum['total_sessions'] > 0)
+                            <button type="button" class="btn btn-secondary btn-sm" onclick='openSessionLogsModal(@json(optional(optional($att->employee)->user)->name ?? "Employee"), @json($att->date instanceof \Carbon\Carbon ? $att->date->format("d M Y") : $att->date), @json($sSum))'>
+                                📋 Logs
+                            </button>
+                            @endif
                             <button type="button" class="btn btn-secondary btn-sm" onclick="openAdjustModal('{{ optional(optional($att->employee)->user)->name }}', '{{ $att->employee_id }}', '{{ $att->date instanceof \Carbon\Carbon ? $att->date->format('Y-m-d') : $att->date }}', '{{ $att->status }}', '{{ $att->first_login_at ? $att->first_login_at->format('H:i') : '10:00' }}', '{{ $att->last_logout_at ? $att->last_logout_at->format('H:i') : '19:00' }}', '{{ addslashes($att->admin_remarks ?? '') }}')">
                                 ✏️ Adjust
                             </button>
@@ -513,13 +526,26 @@
                         <td>{{ $att->first_login_at ? $att->first_login_at->format('h:i A') : '--:--' }}</td>
                         <td>{{ $att->last_logout_at ? $att->last_logout_at->format('h:i A') : '--:--' }}</td>
                         <td>{{ $att->total_break_minutes }} mins</td>
-                        <td><strong>{{ floor($att->effective_working_minutes / 60) }}h {{ $att->effective_working_minutes % 60 }}m</strong></td>
+                        @php $sSumAll = \App\Services\AttendanceService::summarizeSessions($att->sessions); @endphp
+                        <td>
+                            <strong>{{ floor($att->effective_working_minutes / 60) }}h {{ $att->effective_working_minutes % 60 }}m</strong>
+                            @if($sSumAll['total_sessions'] > 0)
+                                <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
+                                    {{ $sSumAll['ended_count'] }} ended · {{ $sSumAll['total_inactive_minutes'] }}m closed
+                                </div>
+                            @endif
+                        </td>
                         <td>
                             <span class="badge {{ $att->status === 'Present' ? 'badge-success' : ($att->status === 'Late' ? 'badge-warning' : ($att->status === 'Leave' ? 'badge-info' : 'badge-danger')) }}">
                                 {{ $att->status }}
                             </span>
                         </td>
-                        <td style="text-align: right;">
+                        <td style="text-align: right; white-space: nowrap;">
+                            @if($sSumAll['total_sessions'] > 0)
+                            <button type="button" class="btn btn-secondary btn-sm" onclick='openSessionLogsModal(@json(optional(optional($att->employee)->user)->name ?? "Employee"), @json($att->date instanceof \Carbon\Carbon ? $att->date->format("d M Y") : $att->date), @json($sSumAll))'>
+                                📋 Logs
+                            </button>
+                            @endif
                             <button type="button" class="btn btn-secondary btn-sm" onclick="openAdjustModal('{{ optional(optional($att->employee)->user)->name }}', '{{ $att->employee_id }}', '{{ $att->date instanceof \Carbon\Carbon ? $att->date->format('Y-m-d') : $att->date }}', '{{ $att->status }}', '{{ $att->first_login_at ? $att->first_login_at->format('H:i') : '10:00' }}', '{{ $att->last_logout_at ? $att->last_logout_at->format('H:i') : '19:00' }}', '{{ addslashes($att->admin_remarks ?? '') }}')">
                                 ✏️ Adjust
                             </button>
@@ -659,7 +685,61 @@
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeAdjustModal();
+            closeSessionLogsModal();
         }
     });
+
+    function openSessionLogsModal(empName, dateStr, summary) {
+        document.getElementById('sessionLogsTitle').textContent = empName + ' — ' + dateStr;
+        document.getElementById('sessionLogsStats').innerHTML =
+            '<span class="badge badge-danger" style="margin-right:8px;">Ended: ' + summary.ended_count + ' times (' + summary.auto_closed_count + ' auto)</span>' +
+            '<span class="badge badge-warning">Total Closed/Paused: ' + summary.total_inactive_minutes + ' mins</span>';
+
+        let rows = '';
+        (summary.items || []).forEach(function (item) {
+            const gapText = item.gap_before_minutes !== null ? (item.gap_before_minutes + ' mins closed') : '—';
+            const badgeCls = item.status === 'Active' ? 'badge-success' : (item.status === 'Auto Closed' ? 'badge-warning' : 'badge-secondary');
+            rows += '<tr>' +
+                '<td><strong>#' + item.number + '</strong></td>' +
+                '<td>' + item.login_at + '</td>' +
+                '<td>' + item.logout_at + '</td>' +
+                '<td><strong>' + item.duration_minutes + ' mins</strong></td>' +
+                '<td style="color:#b45309;">' + gapText + '</td>' +
+                '<td><span class="badge ' + badgeCls + '">' + item.status + '</span></td>' +
+                '</tr>';
+        });
+        document.getElementById('sessionLogsTbody').innerHTML = rows;
+        document.getElementById('sessionLogsModal').style.display = 'flex';
+    }
+
+    function closeSessionLogsModal() {
+        document.getElementById('sessionLogsModal').style.display = 'none';
+    }
 </script>
+
+<!-- Session Logs Modal -->
+<div id="sessionLogsModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); z-index: 1005; align-items: center; justify-content: center; padding: 20px;">
+    <div style="background: #ffffff; width: 100%; max-width: 680px; border-radius: 18px; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); max-height: 85vh; overflow-y: auto;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px;">
+            <h3 style="font-size: 1.1rem; font-weight: 800; color: #0f172a; margin: 0;" id="sessionLogsTitle">Session Logs</h3>
+            <button type="button" onclick="closeSessionLogsModal()" style="background:none; border:none; font-size:1.3rem; color:#94a3b8; cursor:pointer;">&times;</button>
+        </div>
+        <div id="sessionLogsStats" style="margin-bottom: 14px;"></div>
+        <div class="table-responsive">
+            <table class="table" style="font-size: 0.84rem;">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Started</th>
+                        <th>Ended</th>
+                        <th>Worked</th>
+                        <th>Closed Before Resume</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="sessionLogsTbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
 @endsection

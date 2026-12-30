@@ -37,7 +37,14 @@ class EmployeeDashboardController extends Controller
         }
 
         $today = Carbon::today('Asia/Kolkata')->toDateString();
-        $attendance = Attendance::where('employee_id', $employee->id)->whereDate('date', $today)->first();
+        $attendance = Attendance::with(['sessions' => fn($q) => $q->orderBy('login_at', 'asc')])
+            ->where('employee_id', $employee->id)
+            ->whereDate('date', $today)
+            ->first();
+
+        $sessionSummary = $attendance
+            ? AttendanceService::summarizeSessions($attendance->sessions)
+            : AttendanceService::summarizeSessions([]);
 
         $activeSession = AttendanceSession::where('employee_id', $employee->id)
             ->where('status', 'Active')
@@ -66,7 +73,8 @@ class EmployeeDashboardController extends Controller
             'announcements',
             'notifications',
             'unreadCount',
-            'officeSettings'
+            'officeSettings',
+            'sessionSummary'
         ));
     }
 

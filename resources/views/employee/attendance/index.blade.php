@@ -47,17 +47,33 @@
                     <th>Clock Out</th>
                     <th>Breaks Duration</th>
                     <th>Effective Hours</th>
+                    <th>Sessions & Closed Time</th>
                     <th>Status</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($attendances as $att)
+                @php $sSum = \App\Services\AttendanceService::summarizeSessions($att->sessions); @endphp
                 <tr>
                     <td><strong>{{ $att->date->format('M d, Y') }}</strong> <small style="color: var(--text-muted);">({{ $att->date->format('l') }})</small></td>
                     <td>{{ $att->first_login_at ? $att->first_login_at->timezone('Asia/Kolkata')->format('h:i A') : '--:--' }}</td>
                     <td>{{ $att->last_logout_at ? $att->last_logout_at->timezone('Asia/Kolkata')->format('h:i A') : '--:--' }}</td>
                     <td>{{ $att->total_break_minutes }} mins</td>
                     <td><strong>{{ floor($att->effective_working_minutes / 60) }}h {{ $att->effective_working_minutes % 60 }}m</strong></td>
+                    <td>
+                        <div style="font-size: 0.8rem; font-weight: 700; color: #0f172a;">
+                            {{ $sSum['ended_count'] }} ended
+                            @if($sSum['auto_closed_count'] > 0)
+                                <span style="color: #b45309;">({{ $sSum['auto_closed_count'] }} auto)</span>
+                            @endif
+                        </div>
+                        <div style="font-size: 0.74rem; color: #64748b;">
+                            {{ $sSum['total_inactive_minutes'] }} mins closed
+                            @if($sSum['total_sessions'] > 0)
+                                · <a href="javascript:void(0)" onclick="toggleDaySessionLog({{ $att->id }})" style="color: #00a884; font-weight: 700; text-decoration: none;">View Logs</a>
+                            @endif
+                        </div>
+                    </td>
                     <td>
                         <span class="badge {{ $att->status === 'Present' ? 'badge-success' : ($att->status === 'Late' ? 'badge-warning' : 'badge-danger') }}">
                             {{ $att->status }}
@@ -67,9 +83,30 @@
                         @endif
                     </td>
                 </tr>
+                @if($sSum['total_sessions'] > 0)
+                <tr id="session-log-row-{{ $att->id }}" style="display: none; background: #f8fafc;">
+                    <td colspan="7" style="padding: 12px 20px;">
+                        <div style="font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 8px;">
+                            Session Breakdown for {{ $att->date->format('M d, Y') }}
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                            @foreach($sSum['items'] as $sItem)
+                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; font-size: 0.78rem;">
+                                <strong>#{{ $sItem['number'] }}</strong>: {{ $sItem['login_at'] }} → {{ $sItem['logout_at'] }}
+                                (<span style="color: #00a884; font-weight: 700;">{{ $sItem['duration_minutes'] }}m</span>)
+                                <span class="badge {{ $sItem['status'] === 'Active' ? 'badge-success' : ($sItem['status'] === 'Auto Closed' ? 'badge-warning' : 'badge-secondary') }}" style="margin-left: 4px; font-size: 0.68rem;">{{ $sItem['status'] }}</span>
+                                @if($sItem['gap_before_minutes'] !== null)
+                                    <div style="color: #b45309; font-size: 0.72rem; margin-top: 2px;">Closed for {{ $sItem['gap_before_minutes'] }} mins before resuming</div>
+                                @endif
+                            </div>
+                            @endforeach
+                        </div>
+                    </td>
+                </tr>
+                @endif
                 @empty
                 <tr>
-                    <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 35px;">
+                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 35px;">
                         No attendance records found for {{ $month }}.
                     </td>
                 </tr>
@@ -82,4 +119,15 @@
         {{ $attendances->withQueryString()->links() }}
     </div>
 </div>
+@endsection
+
+@section('scripts')
+<script>
+function toggleDaySessionLog(id) {
+    var row = document.getElementById('session-log-row-' + id);
+    if (row) {
+        row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+    }
+}
+</script>
 @endsection

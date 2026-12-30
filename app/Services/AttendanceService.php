@@ -284,4 +284,59 @@ class AttendanceService
 
         return $closedCount;
     }
+
+    /**
+     * Summarize a day's attendance sessions: how many times ended & how long closed between sessions.
+     */
+    public static function summarizeSessions($sessions): array
+    {
+        $sorted = collect($sessions)->sortBy('login_at')->values();
+        $endedCount = 0;
+        $autoClosedCount = 0;
+        $totalInactiveMinutes = 0;
+        $items = [];
+        $prevLogout = null;
+
+        foreach ($sorted as $idx => $sess) {
+            $loginAt = Carbon::parse($sess->login_at)->timezone('Asia/Kolkata');
+            $logoutAt = $sess->logout_at ? Carbon::parse($sess->logout_at)->timezone('Asia/Kolkata') : null;
+
+            $gapMinutes = null;
+            if ($prevLogout && $loginAt->gt($prevLogout)) {
+                $gapMinutes = (int) round($loginAt->diffInSeconds($prevLogout) / 60);
+                $totalInactiveMinutes += $gapMinutes;
+            }
+
+            if ($sess->status !== 'Active') {
+                $endedCount++;
+                if ($sess->status === 'Auto Closed') {
+                    $autoClosedCount++;
+                }
+            }
+
+            $durationMins = $sess->duration_minutes ?? 0;
+            if ($sess->status === 'Active' && !$logoutAt) {
+                $durationMins = (int) round(Carbon::now('Asia/Kolkata')->diffInSeconds($loginAt) / 60);
+            }
+
+            $items[] = [
+                'number' => $idx + 1,
+                'login_at' => $loginAt->format('h:i A'),
+                'logout_at' => $logoutAt ? $logoutAt->format('h:i A') : 'Active Now',
+                'duration_minutes' => $durationMins,
+                'status' => $sess->status,
+                'gap_before_minutes' => $gapMinutes,
+            ];
+
+            $prevLogout = $logoutAt;
+        }
+
+        return [
+            'total_sessions' => $sorted->count(),
+            'ended_count' => $endedCount,
+            'auto_closed_count' => $autoClosedCount,
+            'total_inactive_minutes' => $totalInactiveMinutes,
+            'items' => $items,
+        ];
+    }
 }

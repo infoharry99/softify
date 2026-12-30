@@ -113,4 +113,42 @@ class AttendanceAutoExpireTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_summarize_sessions_calculates_ended_count_and_closed_duration(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 30, 10, 0, 0, 'Asia/Kolkata'));
+        AttendanceSetting::current()->update([
+            'office_start_time' => '10:00',
+            'office_end_time' => '19:00',
+            'auto_end_at_office_close' => true,
+        ]);
+
+        [$user, $employee] = $this->createEmployeeUser('LogUser', 'loguser@example.com');
+
+        // Session 1: 10:00 to 10:20 (20 mins)
+        AttendanceService::recordLogin($employee);
+        Carbon::setTestNow(Carbon::create(2026, 12, 30, 10, 20, 0, 'Asia/Kolkata'));
+        AttendanceService::recordLogout($employee, 'Auto Closed');
+
+        // Closed for 15 mins -> Resume Session 2 at 10:35 to 11:00 (25 mins)
+        Carbon::setTestNow(Carbon::create(2026, 12, 30, 10, 35, 0, 'Asia/Kolkata'));
+        AttendanceService::recordLogin($employee);
+        Carbon::setTestNow(Carbon::create(2026, 12, 30, 11, 0, 0, 'Asia/Kolkata'));
+        AttendanceService::recordLogout($employee, 'Logged Out');
+
+        $sessions = AttendanceSession::where('employee_id', $employee->id)->orderBy('login_at', 'asc')->get();
+        $summary = AttendanceService::summarizeSessions($sessions);
+
+        $this->assertEquals(2, $summary['total_sessions']);
+        $this->assertEquals(2, $summary['ended_count']);
+        $this->assertEquals(1, $summary['auto_closed_count']);
+        $this->assertEquals(15, $summary['total_inactive_minutes']);
+        $this->assertEquals(15, $summary['items'][1]['gap_before_minutes']);
+
+        // Dashboard and Attendance logbook render cleanly
+        $this->actingAs($user)->get('/employee/dashboard')->assertStatus(200)->assertSee("Today's Session Log", false);
+        $this->actingAs($user)->get('/employee/attendance')->assertStatus(200)->assertSee('15 mins closed');
+
+        Carbon::setTestNow();
+    }
 }
