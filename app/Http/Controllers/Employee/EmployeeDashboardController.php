@@ -54,9 +54,12 @@ class EmployeeDashboardController extends Controller
             ->where('status', 'Active')
             ->first();
 
+        $currentYear = Carbon::now('Asia/Kolkata')->year;
+        \App\Services\LeaveService::initializeBalances($employee, $currentYear);
+
         $leaveBalances = LeaveBalance::with('leaveType')
             ->where('employee_id', $employee->id)
-            ->where('year', Carbon::now('Asia/Kolkata')->year)
+            ->where('year', $currentYear)
             ->get();
 
         $announcements = Announcement::latest()->take(5)->get();
