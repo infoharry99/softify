@@ -24,6 +24,7 @@ use App\Http\Controllers\Employee\NotificationController;
 use App\Http\Controllers\BdaWorkController;
 use App\Http\Controllers\BdaWorkExcelController;
 use App\Http\Controllers\TaWorkController;
+use App\Http\Controllers\TaWorkExcelController;
 use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\Chat\GroupController;
 use App\Http\Controllers\Chat\AttachmentController;
@@ -153,6 +154,17 @@ Route::middleware(['auth', 'desktop.only'])->group(function () {
     Route::post('/ta/work/{task}/update-employee', [TaWorkController::class, 'updateEmployee'])->name('ta.work.update_employee');
     Route::post('/ta/work/{task}/update-lead', [TaWorkController::class, 'updateLead'])->name('ta.work.update_lead');
     Route::delete('/ta/work/{task}', [TaWorkController::class, 'destroy'])->name('ta.work.destroy');
+
+    // TA Job Excel Upload Module Routes
+    Route::get('/ta-excel', [TaWorkExcelController::class, 'index'])->name('ta.excel.index');
+    Route::get('/ta-excel/create', [TaWorkExcelController::class, 'create'])->name('ta.excel.create');
+    Route::post('/ta-excel', [TaWorkExcelController::class, 'store'])->name('ta.excel.store');
+    Route::get('/ta-excel/{taWork}', [TaWorkExcelController::class, 'show'])->name('ta.excel.show');
+    Route::get('/ta-excel/{taWork}/edit', [TaWorkExcelController::class, 'edit'])->name('ta.excel.edit');
+    Route::put('/ta-excel/{taWork}', [TaWorkExcelController::class, 'update'])->name('ta.excel.update');
+    Route::get('/ta-excel/{taWork}/download', [TaWorkExcelController::class, 'download'])->name('ta.excel.download');
+    Route::get('/ta-excel/{taWork}/stream', [TaWorkExcelController::class, 'streamFile'])->name('ta.excel.stream');
+    Route::delete('/ta-excel/{taWork}', [TaWorkExcelController::class, 'destroy'])->name('ta.excel.destroy');
 
     // ==========================================
     // ADMIN PANEL ROUTES

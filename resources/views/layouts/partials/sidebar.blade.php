@@ -118,6 +118,12 @@
                 <span>TA Job Requisitions</span>
             </a>
         </li>
+        <li class="menu-item">
+            <a href="{{ route('ta.excel.index') }}" class="menu-link {{ request()->routeIs('ta.excel.*') ? 'active' : '' }}">
+                <i class="fa-solid fa-file-excel" style="color: #10b981;"></i>
+                <span>TA Excel Uploads</span>
+            </a>
+        </li>
         @endif
 
         @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('admin') || auth()->user()->hasRole('hr'))
